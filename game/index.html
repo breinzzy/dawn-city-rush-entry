@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dawn City Rush — a 3D courier van race downtown</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #2b2a33; }
+  #game { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+  #status { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  #hud { position: fixed; inset: 0; pointer-events: none; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; color: #f7f2e6; }
+  .panel { position: absolute; background: rgba(16, 18, 24, 0.82); border: 1px solid rgba(255, 255, 255, 0.16); border-radius: 10px; padding: 6px 12px; }
+  .panel .label { font-size: 10px; letter-spacing: 1px; color: #c9c2b2; font-weight: 700; }
+  .panel .big { font-size: 28px; font-weight: 800; line-height: 1.05; }
+  .panel .big .unit { font-size: 13px; font-weight: 700; color: #c9c2b2; }
+  #panel-left { top: 10px; left: 10px; display: flex; gap: 18px; }
+  #panel-time { top: 10px; left: 50%; transform: translateX(-50%); text-align: center; min-width: 170px; }
+  #panel-time .big { font-size: 26px; }
+  #panel-time .sub { font-size: 11px; color: #c9c2b2; font-weight: 700; }
+  #panel-speed { top: 10px; right: 10px; text-align: right; min-width: 150px; }
+  #boost-state.on { color: #ffb02e; }
+  #minimap-wrap { left: 10px; bottom: 10px; padding: 6px; }
+  #minimap-wrap .label { display: block; margin-bottom: 2px; }
+  #boost-chip { left: 10px; bottom: 124px; font-weight: 800; font-size: 14px; }
+  #positions { left: 50%; bottom: 10px; transform: translateX(-50%); display: flex; gap: 14px; font-size: 13px; font-weight: 700; white-space: nowrap; }
+  #positions span.me { color: #7fe0a0; }
+  #positions i { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 4px; }
+  .pedal { position: absolute; pointer-events: auto; width: 88px; height: 46px; background: rgba(16, 18, 24, 0.72); border: 1px solid rgba(255, 255, 255, 0.28); border-radius: 10px; color: #f7f2e6; font: 800 15px system-ui, sans-serif; cursor: pointer; user-select: none; -webkit-user-select: none; touch-action: none; }
+  .pedal:active { background: rgba(255, 176, 46, 0.55); }
+  #btn-left { left: 10px; top: 150px; }
+  #btn-right { left: 10px; top: 204px; }
+  #btn-gas { right: 10px; bottom: 64px; }
+  #btn-brake { right: 10px; bottom: 10px; }
+  #banner { position: absolute; top: 56px; left: 50%; transform: translateX(-50%); text-align: center; display: none; }
+  #banner h1 { margin: 0; font-size: 42px; font-weight: 800; color: #ffb02e; text-shadow: 0 2px 10px rgba(0,0,0,0.6); letter-spacing: 1px; }
+  #banner p { margin: 2px 0 0; font-size: 15px; font-weight: 700; color: #fff; text-shadow: 0 1px 6px rgba(0,0,0,0.7); }
+  /* Countdown sits left of centre so it never covers the finish gantry's sign. */
+  #countdown { position: absolute; top: 40%; left: 28%; transform: translate(-50%, -50%); font-size: 96px; font-weight: 800; color: #fff; text-shadow: 0 4px 24px rgba(0,0,0,0.7); display: none; background: rgba(16,18,24,0.55); border-radius: 24px; padding: 0 36px; }
+  #message { position: absolute; top: 76px; left: 50%; transform: translateX(-50%); font-size: 26px; font-weight: 800; color: #ffb02e; text-shadow: 0 2px 8px rgba(0,0,0,0.7); display: none; }
+  #wrongway { position: absolute; top: 118px; left: 50%; transform: translateX(-50%); font-size: 20px; font-weight: 800; color: #ff5a5a; text-shadow: 0 2px 8px rgba(0,0,0,0.7); display: none; }
+  .overlay { position: absolute; inset: 0; display: none; align-items: center; justify-content: center; }
+  .overlay .card { background: rgba(16, 18, 24, 0.88); border: 1px solid rgba(255, 255, 255, 0.18); border-radius: 14px; padding: 18px 26px; max-width: 640px; text-align: center; }
+  .overlay h2 { margin: 0 0 4px; font-size: 30px; color: #ffb02e; }
+  .overlay .tag { margin: 0 0 10px; font-size: 14px; color: #c9c2b2; font-weight: 700; }
+  .overlay .rules { display: flex; gap: 18px; justify-content: center; font-size: 13px; font-weight: 700; margin: 8px 0; }
+  .overlay .rules div { text-align: left; line-height: 1.5; }
+  .overlay .go { margin: 10px 0 0; font-size: 15px; font-weight: 800; }
+  #results table { margin: 8px auto 0; border-collapse: collapse; font-size: 15px; }
+  #results th, #results td { padding: 4px 14px; text-align: left; }
+  #results th { color: #c9c2b2; font-size: 11px; letter-spacing: 1px; }
+  #results tr.me td { color: #7fe0a0; font-weight: 800; }
+  #results td i { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 5px; }
+  #pause h2 { color: #f7f2e6; }
+</style>
+<script type="importmap">
+{ "imports": { "three": "./lib/three.bundle.min.js" } }
+</script>
+</head>
+<body>
+<canvas id="game" aria-label="Dawn City Rush: race a courier van three laps around the downtown street circuit"></canvas>
+<div id="hud">
+  <div class="panel" id="panel-left">
+    <div><div class="label">LAP</div><div class="big" id="lap">1/3</div></div>
+    <div><div class="label">POS</div><div class="big" id="pos">4/4</div></div>
+    <div><div class="label">UDIN</div><div class="big" style="color:#7fe0a0;font-size:15px;line-height:2;">VAN</div></div>
+  </div>
+  <div class="panel" id="panel-time">
+    <div class="big" id="clock">0:00.0</div>
+    <div class="sub" id="best-lap">BEST LAP --:--.-</div>
+  </div>
+  <div class="panel" id="panel-speed">
+    <div class="label">SPEED</div>
+    <div class="big"><span id="speed">0</span> <span class="unit">km/h</span></div>
+    <div class="label" id="boost-state">BOOST</div>
+  </div>
+  <div class="panel" id="boost-chip">⚡ <span id="boost-count">BOOST ×0</span></div>
+  <div class="panel" id="minimap-wrap"><span class="label">TRACK</span><canvas id="minimap" width="208" height="80"></canvas></div>
+  <div class="panel" id="positions"></div>
+  <button class="pedal" id="btn-left">◀ LEFT</button>
+  <button class="pedal" id="btn-right">RIGHT ▶</button>
+  <button class="pedal" id="btn-gas">GAS</button>
+  <button class="pedal" id="btn-brake">BRAKE</button>
+  <div id="banner"><h1>DAWN CITY RUSH</h1><p>3 laps to the depot gate — first van in gets the morning run</p></div>
+  <div id="countdown">3</div>
+  <div id="message"></div>
+  <div id="wrongway">⚠ WRONG WAY — TURN AROUND</div>
+  <div class="overlay" id="title"><div class="card">
+    <h2>DAWN CITY RUSH</h2>
+    <p class="tag">The 6 AM rush hits downtown — first van to the depot gate gets the best morning run.</p>
+    <div class="rules">
+      <div>🏁 3 laps, 4 vans<br>⚡ Crates = boost<br>💧 Puddles slow you</div>
+      <div>⌨️ Arrows / WASD to drive<br>🖱️ On-screen pedals<br>⏸️ P pause · R restart · M mute</div>
+    </div>
+    <p class="go">PRESS ENTER OR CLICK TO START</p>
+  </div></div>
+  <div class="overlay" id="results"><div class="card">
+    <h2 id="results-head">🏆 YOU WIN THE DEPOT!</h2>
+    <p class="tag">The 6 AM rush hits downtown</p>
+    <table id="results-table"></table>
+    <p class="go">PRESS R OR CLICK TO RACE AGAIN</p>
+  </div></div>
+  <div class="overlay" id="pause"><div class="card"><h2>PAUSED</h2><p class="go">PRESS P TO RESUME</p></div></div>
+</div>
+<p id="status" role="status" aria-live="polite"></p>
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>
